@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تطبيق سجل الطلاب والباركود المتقدم</title>
+    <!-- مكتبة التصميم Tailwind CSS -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- مكتبة قراءة الباركود -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen p-4">
+
+    <div class="max-w-md mx-auto bg-white rounded-xl shadow-md overflow-hidden md:max-w-2xl p-6">
+        <h1 class="text-2xl font-bold text-center text-indigo-600 mb-6">سجل الطلاب والملاحظات المتقدم</h1>
+
+        <!-- قسم الكاميرا والباركود -->
+        <div class="mb-6">
+            <button type="button" id="start-scan-btn" onclick="startScanner()" class="w-full bg-indigo-600 text-white font-semibold py-2.5 px-4 rounded-lg hover:bg-indigo-700 transition">
+                📷 فتح الكاميرا لقراءة الباركود
+            </button>
+            <div id="reader" class="mt-4 rounded-lg overflow-hidden"></div>
+        </div>
+
+        <!-- نموذج تسجيل البيانات -->
+        <form id="student-form" class="space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-slate-700">رقم الباركود / الكود:</label>
+                <input type="text" id="barcode-input" required class="mt-1 block w-full rounded-md border-slate-300 shadow-sm border p-2 bg-slate-50 focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-slate-700">اسم التلميذ:</label>
+                <input type="text" id="student-name" required placeholder="أدخل اسم التلميذ" class="mt-1 block w-full rounded-md border-slate-300 shadow-sm border p-2 focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-slate-700">الفصل / الصف الدراسي:</label>
+                <select id="student-class" class="mt-1 block w-full rounded-md border-slate-300 shadow-sm border p-2 bg-white focus:ring-indigo-500 focus:border-indigo-500">
+                    <option value="الأول التجاري">الأول التجاري</option>
+                    <option value="الثاني التجاري">الثاني التجاري</option>
+                    <option value="الثالث التجاري">الثالث التجاري</option>
+                    <option value="فصل أخرى">أخرى</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-slate-700">صورة التلميذ (اختياري):</label>
+                <input type="file" id="student-photo" accept="image/*" capture="environment" class="mt-1 block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                <div id="photo-preview-container" class="mt-2 hidden">
+                    <img id="photo-preview" class="h-20 w-20 object-cover rounded-md border" alt="معاينة الصورة">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-slate-700">الملاحظات:</label>
+                <textarea id="student-notes" rows="2" placeholder="ملاحظات سلوكية أو تعليمية..." class="mt-1 block w-full rounded-md border-slate-300 shadow-sm border p-2 focus:ring-indigo-500 focus:border-indigo-500"></textarea>
+            </div>
+
+            <button type="submit" class="w-full bg-green-600 text-white font-semibold py-2.5 px-4 rounded-lg hover:bg-green-700 transition">
+                💾 حفظ في السجل المحلي
+            </button>
+        </form>
+
+        <!-- قسم السجل والبحث -->
+        <div class="mt-8 border-t pt-6">
+            <div class="flex flex-col md:flex-row justify-between items-center mb-4 gap-2">
+                <h2 class="text-xl font-bold text-slate-700">السجل المحفوظ</h2>
+                <div class="space-x-2 space-x-reverse flex">
+                    <button type="button" onclick="exportToCSV()" class="bg-blue-500 text-white text-xs py-2 px-3 rounded hover:bg-blue-600 transition">تصدير CSV</button>
+                    <button type="button" onclick="shareRecords()" class="bg-emerald-600 text-white text-xs py-2 px-3 rounded hover:bg-emerald-700 transition">مشاركة الكل</button>
+                </div>
+            </div>
+
+            <!-- خانة البحث السريع -->
+            <div class="mb-4">
+                <input type="text" id="search-input" oninput="loadRecords()" placeholder="🔍 بحث سريع بالاسم أو الكود..." class="block w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm bg-slate-50 focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+
+            <div class="overflow-x-auto max-h-80 border rounded-lg">
+                <table class="min-w-full divide-y divide-slate-200 text-sm text-right">
+                    <thead class="bg-slate-50 sticky top-0">
+                        <tr>
+                            <th class="px-2 py-2 font-medium text-slate-700">الصورة</th>
+                            <th class="px-2 py-2 font-medium text-slate-700">التاريخ والوقت</th>
+                            <th class="px-2 py-2 font-medium text-slate-700">البيانات (الكود والاسم)</th>
+                            <th class="px-2 py-2 font-medium text-slate-700">الفصل والملاحظات</th>
+                            <th class="px-2 py-2 font-medium text-slate-700">إجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody id="records-table-body" class="divide-y divide-slate-200 bg-white">
+                        <!-- تُضاف السجلات هنا ديناميكياً -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- كود الجافاسكريبت المحدث -->
+    <script>
+        let html5QrCode;
+        let capturedBase64Image = "";
+
+        // معاينة الصورة عند اختيارها أو التقاطها
+        document.getElementById('student-photo').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    capturedBase64Image = event.target.result;
+                    const preview = document.getElementById('photo-preview');
+                    preview.src = capturedBase64Image;
+                    document.getElementById('photo-preview-container').classList.remove('hidden');
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // تشغيل كاميرا الباركود
+        function startScanner() {
+            const scanBtn = document.getElementById('start-scan-btn');
+            scanBtn.style.display = 'none';
+            
+            html5QrCode = new Html5Qrcode("reader");
+            html5QrCode.start(
+                { facingMode: "environment" }, 
+                { fps: 10, qrbox: { width: 250, height: 100 } },
+                (decodedText, decodedResult) => {
+                    document.getElementById('barcode-input').value = decodedText;
+                    html5QrCode.stop().then(() => {
+                        scanBtn.style.display = 'block';
+                        document.getElementById('reader').innerHTML = "";
+                    }).catch(err => console.error(err));
+                },
+                (errorMessage) => {}
+            ).catch(err => {
+                alert("تعذر فتح الكاميرا، تأكد من إعطاء الصلاحيات.");
+                scanBtn.style.display = 'block';
+            });
+        }
+
+        // تحميل السجلات عند فتح الصفحة
+        document.addEventListener('DOMContentLoaded', loadRecords);
+
+        // حفظ البيانات
+        document.getElementById('student-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const barcode = document.getElementById('barcode-input').value;
+            const name = document.getElementById('student-name').value;
+            const studentClass = document.getElementById('student-class').value;
+            const notes = document.getElementById('student-notes').value;
+            
+            const now = new Date();
+            const dateTimeString = now.toLocaleDateString('ar-EG') + ' ' + now.toLocaleTimeString('ar-EG');
+
+            const record = {
+                id: Date.now(),
+                dateTime: dateTimeString,
+                barcode: barcode,
+                name: name,
+                studentClass: studentClass,
+                notes: notes,
+                image: capturedBase64Image || ''
+            };
+
+            let records = JSON.parse(localStorage.getItem('students_records_v2') || '[]');
+            records.unshift(record);
+            localStorage.setItem('students_records_v2', JSON.stringify(records));
+
+            // إعادة ضبط النموذج
+            this.reset();
+            capturedBase64Image = "";
+            document.getElementById('photo-preview-container').classList.add('hidden');
+            loadRecords();
+            alert('تم الحفظ بنجاح!');
+        });
+
+        // عرض وفلترة السجلات في الجدول
+        function loadRecords() {
+            const tbody = document.getElementById('records-table-body');
+            tbody.innerHTML = '';
+            
+            let records = JSON.parse(localStorage.getItem('students_records_v2') || '[]');
+            const searchQuery = document.getElementById('search-input').value.toLowerCase();
+
+            // تطبيق البحث السريع
+            if (searchQuery) {
+                records = records.filter(r => 
+                    r.name.toLowerCase().includes(searchQuery) || 
+                    r.barcode.toLowerCase().includes(searchQuery) ||
+                    r.studentClass.toLowerCase().includes(searchQuery)
+                );
+            }
+            
+            if(records.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-slate-400">لا توجد سجلات مطابقة</td></tr>`;
+                return;
+            }
+
+            records.forEach((rec) => {
+                const tr = document.createElement('tr');
+                const imgTag = rec.image ? `<img src="${rec.image}" class="w-10 h-10 object-cover rounded-full border">` : `<span class="text-xs text-slate-400">لا توجد</span>`;
+                
+                tr.innerHTML = `
+                    <td class="px-2 py-2">${imgTag}</td>
+                    <td class="px-2 py-2 text-xs text-slate-500 whitespace-nowrap">${rec.dateTime}</td>
+                    <td class="px-2 py-2">
+                        <div class="font-medium text-slate-800">${rec.name}</div>
+                        <div class="text-xs font-mono text-indigo-600">${rec.barcode}</div>
+                    </td>
+                    <td class="px-2 py-2">
+                        <span class="inline-block bg-slate-100 text-slate-700 text-xs px-1.5 py-0.5 rounded mb-1">${rec.studentClass}</span>
+                        <div class="text-xs text-slate-600">${rec.notes || '-'}</div>
+                    </td>
+                    <td class="px-2 py-2 whitespace-nowrap">
+                        <button onclick="deleteRecord(${rec.id})" class="text-red-500 hover:text-red-700 text-xs bg-red-50 px-2 py-1 rounded">حذف</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // حذف سجل محدد
+        function deleteRecord(id) {
+            if(confirm('هل أنت متأكد من حذف هذا السجل؟')) {
+                let records = JSON.parse(localStorage.getItem('students_records_v2') || '[]');
+                records = records.filter(r => r.id !== id);
+                localStorage.setItem('students_records_v2', JSON.stringify(records));
+                loadRecords();
+            }
+        }
+
+        // تصدير السجلات لملف CSV
+        function exportToCSV() {
+            let records = JSON.parse(localStorage.getItem('students_records_v2') || '[]');
+            if(records.length === 0) {
+                alert('لا توجد بيانات للتصدير!');
+                return;
+            }
+
+            let csvContent = "data:text/csv;charset=utf-8,﻿" + "التاريخ والوقت,الباركود,اسم التلميذ,الفصل,الملاحظات
+";
+            records.forEach(r => {
+                csvContent += `"${r.dateTime}","${r.barcode}","${r.name}","${r.studentClass}","${r.notes}"
+`;
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "school_students_records.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // مشاركة السجلات النصية
+        async function shareRecords() {
+            let records = JSON.parse(localStorage.getItem('students_records_v2') || '[]');
+            if(records.length === 0) {
+                alert('لا توجد بيانات لمشاركتها!');
+                return;
+            }
+
+            let textSummary = "📊 سجل الطلاب والملاحظات:
+
+";
+            records.forEach((r, index) => {
+                textSummary += `${index + 1}. ${r.name} (${r.studentClass})
+   - الكود: ${r.barcode}
+   - الوقت: ${r.dateTime}
+   - ملاحظات: ${r.notes || 'لا يوجد'}
+------------------
+`;
+            });
+
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: 'سجل التلاميذ والباركود',
+                        text: textSummary,
+                    });
+                } catch (err) {}
+            } else {
+                navigator.clipboard.writeText(textSummary);
+                alert('تم نسخ السجل للحافظة بنجاح!');
+            }
+        }
+    </script>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(reg => console.log('Service Worker registered!', reg))
+        .catch(err => console.log('Service Worker registration failed: ', err));
+    });
+  }
+</script>
+</body>
+
+</html>
